@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  body{font-family:Roboto,Arial,sans-serif;font-size:13px;color:#202124;margin:12px}
+  h2{font-size:15px;margin:0 0 4px}
+  .plan{display:inline-block;padding:2px 8px;border-radius:10px;background:#e6f4ea;color:#137333;font-size:11px;font-weight:600}
+  .plan.free{background:#fef7e0;color:#b06000}
+  label{display:block;margin:8px 0 2px;font-weight:500}
+  select,input{width:100%;box-sizing:border-box;padding:6px;border:1px solid #dadce0;border-radius:4px}
+  .row{display:flex;gap:6px}.row>*{flex:1}
+  button{margin-top:10px;padding:7px 12px;border:0;border-radius:4px;background:#1a73e8;color:#fff;cursor:pointer}
+  button.ghost{background:#fff;color:#1a73e8;border:1px solid #dadce0}
+  .rule{border:1px solid #dadce0;border-radius:6px;padding:8px;margin:6px 0;display:flex;justify-content:space-between;align-items:center}
+  .rule small{color:#5f6368}
+  .err{color:#c5221f;margin-top:6px}.ok{color:#137333;margin-top:6px}
+  .muted{color:#5f6368;font-size:12px}
+  hr{border:0;border-top:1px solid #eee;margin:14px 0}
+</style>
+</head>
+<body>
+  <h2>CellPing <span id="plan" class="plan"></span></h2>
+  <div class="muted">Get an email or Telegram message when a row matches your rule.</div>
+
+  <div id="rules"></div>
+
+  <hr>
+  <b>New rule</b>
+  <label>Name (optional)</label><input id="name" placeholder="e.g. Low stock">
+  <div class="row">
+    <div><label>Sheet</label><select id="sheet"></select></div>
+    <div><label>Column</label><input id="column" placeholder="C" maxlength="3"></div>
+  </div>
+  <label>Condition</label><select id="op"></select>
+  <label id="valueLabel">Value</label><input id="value" placeholder="10">
+  <div class="row">
+    <div><label>When</label><select id="mode"><option value="instant">As soon as it happens (hourly check)</option><option value="digest">Daily digest at 8:00 (Pro)</option></select></div>
+  </div>
+  <label>Send to</label><select id="channel"><option value="email">My email</option><option value="telegram">Telegram (Pro)</option></select>
+  <button id="save">Save rule</button>
+  <div id="msg"></div>
+
+  <hr>
+  <details><summary><b>Telegram (Pro)</b></summary>
+    <div class="muted">1) Message @BotFather, create a bot, copy the token. 2) Send any message to your bot, then open api.telegram.org/bot&lt;token&gt;/getUpdates and copy chat.id.</div>
+    <label>Bot token</label><input id="tgToken">
+    <label>Chat id</label><input id="tgChat">
+    <button class="ghost" id="tgSave">Connect Telegram</button>
+    <div id="tgMsg"></div>
+  </details>
+
+<script>
+  var data;
+  function $(id){return document.getElementById(id)}
+  function show(el, list, cls){ el.className = cls; el.textContent = Array.isArray(list) ? list.join(' · ') : list; }
+  function load(){ google.script.run.withSuccessHandler(render).getSidebarData(); }
+  function render(d){
+    data = d;
+    $('plan').textContent = d.plan === 'pro' ? 'PRO' : 'FREE';
+    $('plan').className = 'plan ' + d.plan;
+    $('sheet').innerHTML=''; d.sheets.forEach(function(s){ var o=document.createElement('option'); o.value=s; o.textContent=s; $('sheet').appendChild(o); });
+    $('op').innerHTML=''; Object.keys(d.ops).forEach(function(k){ var o=document.createElement('option'); o.value=k; o.textContent=d.ops[k]; $('op').appendChild(o); });
+    var box=$('rules'); box.innerHTML='';
+    if(!d.rules.length){ var p=document.createElement('p'); p.className='muted'; p.textContent='No rules yet. Alerts go to ' + d.email + '.'; box.appendChild(p); }
+    d.rules.forEach(function(r){
+      var div=document.createElement('div'); div.className='rule';
+      var t=document.createElement('div'); var b=document.createElement('b'); b.textContent=r.name||r.text; t.appendChild(b);
+      var s=document.createElement('small'); s.textContent=' ' + r.sheet + ' · ' + (r.mode||'instant') + ' · ' + (r.channel||'email'); t.appendChild(document.createElement('br')); t.appendChild(s);
+      var del=document.createElement('button'); del.className='ghost'; del.textContent='Delete';
+      del.addEventListener('click', function(){ google.script.run.withSuccessHandler(load).deleteRule(r.id); });
+      div.appendChild(t); div.appendChild(del); box.appendChild(div);
+    });
+  }
+  $('op').addEventListener('change', function(){
+    var v=$('op').value; var needs = ['empty','not_empty'].indexOf(v) < 0;
+    $('value').style.display = $('valueLabel').style.display = needs ? '' : 'none';
+    $('valueLabel').textContent = v === 'due_within' ? 'Days' : 'Value';
+  });
+  $('save').addEventListener('click', function(){
+    var rule={name:$('name').value.trim(), sheet:$('sheet').value, column:$('column').value.trim(), op:$('op').value, value:$('value').value, mode:$('mode').value, channel:$('channel').value};
+    google.script.run.withSuccessHandler(function(res){
+      if(!res.ok) return show($('msg'), res.errors, 'err');
+      show($('msg'), 'Saved. You will be notified when a row matches.', 'ok'); $('name').value=''; $('value').value=''; load();
+    }).saveRule(rule);
+  });
+  $('tgSave').addEventListener('click', function(){
+    google.script.run.withSuccessHandler(function(res){
+      show($('tgMsg'), res.ok ? 'Connected: check Telegram for the test message.' : res.errors, res.ok ? 'ok' : 'err');
+    }).saveTelegram($('tgToken').value.trim(), $('tgChat').value.trim());
+  });
+  load();
+</script>
+</body>
+</html>

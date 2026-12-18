@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CellPing — alerts & daily digest for Google Sheets™</title>
+<meta name="description" content="Get an email or Telegram message when a row in your Google Sheet matches a rule: low stock, overdue dates, empty cells. Daily digest, no spam.">
+<style>
+  :root{--ink:#1f2328;--muted:#59636e;--brand:#e8590c;--bg:#fff8f1;--card:#fff;--line:#f1d9c4}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.5}
+  header{max-width:980px;margin:0 auto;padding:48px 20px 16px}
+  h1{font-size:clamp(28px,5vw,44px);line-height:1.1;margin:0 0 12px}
+  h1 span{color:var(--brand)}
+  .lead{font-size:18px;color:var(--muted);max-width:640px}
+  main{max-width:980px;margin:0 auto;padding:0 20px 60px}
+  .grid{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 2px 10px rgba(232,89,12,.06)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{border-bottom:1px solid #eee;padding:6px 8px;text-align:left}
+  th{background:#fafafa;font-weight:600;color:var(--muted)}
+  tr.hit td{background:#fff1e6}
+  label{font-size:13px;font-weight:600;display:block;margin:10px 0 4px}
+  select,input{width:100%;padding:8px;border:1px solid #ddd;border-radius:8px;font:inherit}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  pre{white-space:pre-wrap;background:#1f2328;color:#f6f8fa;border-radius:10px;padding:12px;font-size:13px;min-height:120px}
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:28px 0}
+  @media(max-width:800px){.feats{grid-template-columns:1fr}}
+  .price{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .price .card b{font-size:22px}
+  .tag{display:inline-block;background:var(--brand);color:#fff;border-radius:999px;padding:2px 10px;font-size:12px}
+  footer{color:var(--muted);font-size:13px;text-align:center;padding:24px}
+  a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header>
+  <span class="tag">Google Sheets™ add-on</span>
+  <h1>Know the moment a row <span>needs you</span>.</h1>
+  <p class="lead">CellPing sends you an email or a Telegram message when a row matches your rule: low stock, an invoice due in 3 days, a task with no owner. One alert per row, or one tidy digest a day.</p>
+</header>
+<main>
+  <div class="grid">
+    <div class="card">
+      <b>Try it on this sample sheet</b>
+      <table id="sheet"></table>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><label for="col">Column</label><select id="col"></select></div>
+        <div><label for="op">Condition</label><select id="op"></select></div>
+      </div>
+      <label for="val" id="valLabel">Value</label><input id="val" value="5">
+      <label>Message you would receive</label>
+      <pre id="out"></pre>
+    </div>
+  </div>
+
+  <div class="feats">
+    <div class="card"><b>No formulas</b><br>Pick a column and a condition. Works with EU and US number formats.</div>
+    <div class="card"><b>No spam</b><br>Each row alerts once. It alerts again only if it recovers and breaks again.</div>
+    <div class="card"><b>Email or Telegram</b><br>Instant (hourly check) or one daily digest at 8:00.</div>
+  </div>
+
+  <div class="price">
+    <div class="card"><b>Free</b><p>1 rule · email alerts · hourly check</p></div>
+    <div class="card"><b>Pro</b><p>Unlimited rules · daily digest · Telegram · 14-day free trial</p></div>
+  </div>
+</main>
+<footer>CellPing is not affiliated with Google. Google Sheets is a trademark of Google LLC. · <a href="privacy.html">Privacy</a> · Open source (MIT)</footer>
+
+<script src="rules.js"></script>
+<script>
+  var today = new Date();
+  function d(n){ var x = new Date(today); x.setDate(x.getDate()+n); return x; }
+  var rows = [
+    ['Item','Owner','Stock','Reorder by','Status'],
+    ['Blue mug','Ann',3,d(2),'open'],
+    ['Red mug','Bob',12,d(12),'open'],
+    ['Green mug','',1,d(-1),'open'],
+    ['Tea set','Cy',40,d(30),'Done'],
+    ['Spoons','Dee',7,d(1),'open']
+  ];
+  var cols = ['A','B','C','D','E'];
+  var defaults = {A:['contains','mug'],B:['empty',''],C:['lt','5'],D:['due_within','3'],E:['eq','done']};
+  function $(id){return document.getElementById(id)}
+  cols.forEach(function(c,i){ var o=document.createElement('option'); o.value=c; o.textContent=c+' — '+rows[0][i]; $('col').appendChild(o); });
+  Object.keys(OPS).forEach(function(k){ var o=document.createElement('option'); o.value=k; o.textContent=OPS[k]; $('op').appendChild(o); });
+  $('col').value='C'; $('op').value='lt';
+  function fmt(v){ return v instanceof Date ? v.toISOString().slice(0,10) : String(v); }
+  function render(){
+    var rule={sheet:'Inventory',column:$('col').value,op:$('op').value,value:$('val').value};
+    var needs=['empty','not_empty'].indexOf(rule.op)<0;
+    $('val').style.display=$('valLabel').style.display=needs?'':'none';
+    var errs=validateRule(rule,'pro',0);
+    var hits=errs.length?[]:evaluate(rule,rows,today);
+    var hitRows={}; hits.forEach(function(h){hitRows[h.row]=true;});
+    var t=$('sheet'); t.textContent='';
+    rows.forEach(function(r,i){
+      var tr=document.createElement('tr'); if(hitRows[i+1]) tr.className='hit';
+      r.forEach(function(c){ var td=document.createElement(i?'td':'th'); td.textContent=fmt(c); tr.appendChild(td); });
+      t.appendChild(tr);
+    });
+    if(errs.length){ $('out').textContent=errs.join('\n'); return; }
+    var msg=buildMessage('Shop stock','https://docs.google.com/spreadsheets/…',[{rule:rule,matches:hits}],'alert');
+    $('out').textContent=msg?msg.text:'No rows match: nothing is sent.';
+  }
+  $('col').addEventListener('change',function(){ var dft=defaults[$('col').value]; $('op').value=dft[0]; $('val').value=dft[1]; render(); });
+  ['op','val'].forEach(function(id){ $(id).addEventListener('input',render); });
+  render();
+</script>
+</body>
+</html>
